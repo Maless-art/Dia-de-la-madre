@@ -244,6 +244,14 @@
 @media(max-width:600px) { #premiere h1 {font-size:30px} .premiere-sub {font-size:20px} .premiere-date {font-size:14px} .premiere-gift {width:75px;height:75px} }
 @media(prefers-reduced-motion:reduce) { #premiere * {animation:none!important} }
 
+#player.loading {position:fixed;inset:0;z-index:200;background:#000;padding:0;overflow:hidden}
+#player.loading video {width:100%;max-height:70vh;object-fit:contain}
+#player.loading {padding:12px 5%}
+#player.loading .player-actions,#player.loading #videoStatus {display:none}
+#movieLoader {display:none;position:absolute;inset:0;background:#000;align-items:center;justify-content:center;z-index:2;pointer-events:none}
+#player.loading #movieLoader {display:flex}
+.movie-spinner {width:64px;height:64px;border:5px solid transparent;border-top-color:#e50914;border-right-color:#e50914;border-radius:50%;animation:movieSpin .85s linear infinite}
+@keyframes movieSpin {to {transform:rotate(360deg)}}
 </style>
 </head>
 
@@ -292,7 +300,7 @@
     <section id="info" class="screen info"><small>NETFLIX · MÁS INFORMACIÓN</small><h1 id="infoTitle"></h1><p id="infoMeta"></p><p id="infoSynopsis" style="white-space:pre-wrap;line-height:1.6"></p><button data-row="0" data-col="0" onclick="back()">Volver</button></section>
     <section id="player" class="screen"><video id="video" playsinline controls preload="none"
            ></video>
-        <div><button data-row="0" data-col="0" onclick="toggleVideo()">Reproducir / Pausar</button> <button data-row="0"
+        <div id="movieLoader" role="status" aria-label="Cargando"><span class="movie-spinner"></span></div><div class="player-actions"><button data-row="0" data-col="0" onclick="toggleVideo()">Reproducir / Pausar</button> <button data-row="0"
                 data-col="1" onclick="full()">Pantalla completa</button> <button data-row="0" data-col="2"
                 onclick="back()">Volver</button></div>
         <p id="videoStatus" class="hint" aria-live="polite">Selecciona una producción.</p>
@@ -376,31 +384,52 @@
         function finishIntro() { if (current !== 'intro') return; clearTimeout(introTimer); clearTimeout(introWatch); intro.pause(); document.body.classList.remove('intro-running'); show('home', false) }
         function enter(name) { if (current !== 'profiles') return; document.getElementById('status').textContent = name + ' · 0.3.4 Alpha'; lastFocus.profiles = document.activeElement; historyStack.push('profiles'); show('intro', false); document.body.classList.add('intro-running'); intro.controls = false; intro.muted = false; try { intro.currentTime = 0 } catch (e) { } introTimer = setTimeout(finishIntro, 8000); try { var p = intro.play(); if (p && p.catch) p.catch(finishIntro) } catch (e) { finishIntro() } }
         intro.addEventListener('playing', function () { clearTimeout(introTimer); clearTimeout(introWatch); introWatch = setTimeout(finishIntro, Math.max(10000, (isFinite(intro.duration) ? intro.duration - intro.currentTime : 30) * 1000 + 5000)) }); intro.addEventListener('ended', finishIntro); intro.addEventListener('error', finishIntro);
-        function details(i) { selectMovie(i); document.getElementById('movieTitle').textContent=selectedMovie.titulo; document.getElementById('movieMeta').textContent=meta(selectedMovie); document.getElementById('detailArt').src=selectedMovie.portada; document.getElementById('detailArt').alt=selectedMovie.titulo; document.getElementById('detailNotice').textContent=''; go('detail'); } function back() { if (current === 'intro') { finishIntro(); return } if (current === 'player') video.pause(); if (historyStack.length) show(historyStack.pop(), true) } var pendingPlayback = false;
+        function details(i) { selectMovie(i); document.getElementById('movieTitle').textContent=selectedMovie.titulo; document.getElementById('movieMeta').textContent=meta(selectedMovie); document.getElementById('detailArt').src=selectedMovie.portada; document.getElementById('detailArt').alt=selectedMovie.titulo; document.getElementById('detailNotice').textContent=''; go('detail'); } function back() { if (current === 'intro') { finishIntro(); return } if (current === 'player') stopMovieLoad(); if (historyStack.length) show(historyStack.pop(), true) } var pendingPlayback = false, movieToken = 0, movieTimer = null, movieRequest = null, movieReady = null;
+        var playerSection = document.getElementById('player');
+        function clearMovieWait() {
+            clearTimeout(movieTimer); movieTimer = null;
+            if(movieReady) {video.removeEventListener('canplay',movieReady); movieReady=null;}
+            playerSection.classList.remove('loading'); video.controls=true;
+        }
+        function stopMovieLoad() {
+            movieToken++; pendingPlayback=false;
+            if(movieRequest){movieRequest.abort();movieRequest=null;}
+            clearMovieWait(); video.pause(); video.removeAttribute('src'); video.load(); video.muted=false;
+        }
         function playVideo() {
-            if (pendingPlayback) return;
-            pendingPlayback = true;
-            var originScreen = current;
-            var xhr = new XMLHttpRequest();
-            xhr.open('POST', '/api/playback', true);
-            xhr.setRequestHeader('Content-Type', 'application/json');
-            xhr.timeout = 20000;
-            function fail(message) { pendingPlayback = false; if(current === 'detail') document.getElementById('detailNotice').textContent = message; else alert(message); }
-            xhr.onload = function() {
-                pendingPlayback = false;
-                if (xhr.status === 401) { historyStack=[]; show('login',false); document.getElementById('loginStatus').textContent='La sesión expiró. Ingresa nuevamente.'; return; }
-                if (xhr.status !== 200) { fail('No se pudo obtener el video. Código ' + xhr.status); return; }
-                var result; try { result = JSON.parse(xhr.responseText); } catch(e) { fail('Respuesta inválida.'); return; }
-                if (!result.url) { fail('Enlace no disponible.'); return; }
-                if (current !== originScreen) return;
-                video.src = result.url; video.load();
-                document.getElementById('videoStatus').textContent = 'Cargando video…'; go('player');
-                var play = video.play(); if (play && play.catch) play.catch(function(){document.getElementById('videoStatus').textContent='Pulsa Reproducir / Pausar para iniciar.';});
+            if(pendingPlayback) return;
+            var token=++movieToken, source=selectedSource;
+            pendingPlayback=true; video.pause(); video.muted=true; video.controls=false;
+            playerSection.classList.add('loading'); go('player');
+            function valid(){return token===movieToken && current==='player';}
+            function fail(message){if(!valid())return; stopMovieLoad(); document.getElementById('videoStatus').textContent=message; focusButton(buttons()[2]);}
+            movieTimer=setTimeout(function(){fail('No se pudo preparar el video. Vuelve a intentarlo.');},45000);
+            var xhr=movieRequest=new XMLHttpRequest();
+            xhr.open('POST','/api/playback',true); xhr.setRequestHeader('Content-Type','application/json'); xhr.timeout=20000;
+            xhr.onload=function(){
+                if(!valid())return; movieRequest=null;
+                if(xhr.status===401){stopMovieLoad();historyStack=[];show('login',false);document.getElementById('loginStatus').textContent='La sesión expiró. Ingresa nuevamente.';return;}
+                if(xhr.status!==200){fail('No se pudo obtener el video. Código '+xhr.status);return;}
+                var result;try{result=JSON.parse(xhr.responseText);}catch(e){fail('Respuesta inválida.');return;}
+                if(!result.url){fail('Enlace no disponible.');return;}
+                movieReady=function(){
+                    if(!valid() || video.readyState<3)return;
+                    video.removeEventListener('canplay',movieReady);movieReady=null;
+                    try{video.currentTime=0;}catch(e){}
+                    // Reveal the prepared, paused video before allowing audio or playback.
+                    clearMovieWait();
+                    requestAnimationFrame(function(){requestAnimationFrame(function(){
+                        if(!valid())return;pendingPlayback=false;video.muted=false;focusButton(buttons()[0]);
+                        try{var p=video.play();if(p&&p.catch)p.catch(function(){if(valid())document.getElementById('videoStatus').textContent='Pulsa Reproducir / Pausar para iniciar.';});}catch(e){document.getElementById('videoStatus').textContent='Pulsa Reproducir / Pausar para iniciar.';}
+                    });});
+                };
+                video.addEventListener('canplay',movieReady);video.preload='auto';video.src=result.url;video.load();
+                if(video.readyState>=3)movieReady();
             };
-            xhr.onerror = xhr.ontimeout = function(){fail('No se pudo conectar con el servidor.');};
-            xhr.send(JSON.stringify({id: selectedSource}));
-        } function toggleVideo() { if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () { document.getElementById('videoStatus').textContent = 'No se pudo iniciar el video.' }) } else video.pause() } function full() { var f = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen; if (f) { try { var p = f.call(video); if (p && p.catch) p.catch(function () { document.getElementById('videoStatus').textContent = 'Pantalla completa no disponible.' }) } catch (e) { document.getElementById('videoStatus').textContent = 'Pantalla completa no disponible.' } } else document.getElementById('videoStatus').textContent = 'El navegador no admite esta función.' } video.addEventListener('error', function () { document.getElementById('videoStatus').textContent = 'Error al cargar video: verifica internet y compatibilidad.' }); video.addEventListener('playing', function () { document.getElementById('videoStatus').textContent = 'Reproducción activa.' });
-        document.addEventListener('keydown', function (e) { var k = e.keyCode; if(current === 'login') return; if (current === 'intro') { e.preventDefault(); if (k === 461 || k === 27 || k === 8 || e.key === 'BrowserBack') finishIntro(); return }  if (k === 461 || k === 10009 || k === 27 || k === 8 || e.key === 'BrowserBack') { e.preventDefault(); back(); return } if (k < 37 || k > 40) return; if (document.activeElement === video) return; e.preventDefault(); var all = buttons(), a = document.activeElement; if (all.indexOf(a) < 0) { focusButton(all[0]); return } var r = +a.getAttribute('data-row'), c = +a.getAttribute('data-col'), targetRow = r + (k === 38 ? -1 : k === 40 ? 1 : 0), targetCol = c + (k === 37 ? -1 : k === 39 ? 1 : 0); var candidates = all.filter(function (b) { return +b.getAttribute('data-row') === targetRow }); if (k === 37 || k === 39) { focusButton(candidates.filter(function (b) { return +b.getAttribute('data-col') === targetCol })[0]) } else { candidates.sort(function (x, y) { return Math.abs(+x.getAttribute('data-col') - c) - Math.abs(+y.getAttribute('data-col') - c) }); focusButton(candidates[0]) } }); focusButton(buttons()[0]);
+            xhr.onerror=xhr.ontimeout=function(){fail('No se pudo conectar con el servidor.');};
+            xhr.send(JSON.stringify({id:source}));
+        } function toggleVideo() { if(pendingPlayback)return; if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () { document.getElementById('videoStatus').textContent = 'No se pudo iniciar el video.' }) } else video.pause() } function full() { var f = video.requestFullscreen || video.webkitRequestFullscreen || video.webkitEnterFullscreen; if (f) { try { var p = f.call(video); if (p && p.catch) p.catch(function () { document.getElementById('videoStatus').textContent = 'Pantalla completa no disponible.' }) } catch (e) { document.getElementById('videoStatus').textContent = 'Pantalla completa no disponible.' } } else document.getElementById('videoStatus').textContent = 'El navegador no admite esta función.' } video.addEventListener('error', function () { if(pendingPlayback && current==='player'){stopMovieLoad();focusButton(buttons()[2]);} document.getElementById('videoStatus').textContent = 'Error al cargar video: verifica internet y compatibilidad.' }); video.addEventListener('playing', function () { document.getElementById('videoStatus').textContent = 'Reproducción activa.' });
+        document.addEventListener('keydown', function (e) { var k = e.keyCode; if(current === 'login') return; if (current === 'intro') { e.preventDefault(); if (k === 461 || k === 27 || k === 8 || e.key === 'BrowserBack') finishIntro(); return }  if (k === 461 || k === 10009 || k === 27 || k === 8 || e.key === 'BrowserBack') { e.preventDefault(); back(); return } if (current==='player' && pendingPlayback) {e.preventDefault();return;} if (k < 37 || k > 40) return; if (document.activeElement === video) return; e.preventDefault(); var all = buttons(), a = document.activeElement; if (all.indexOf(a) < 0) { focusButton(all[0]); return } var r = +a.getAttribute('data-row'), c = +a.getAttribute('data-col'), targetRow = r + (k === 38 ? -1 : k === 40 ? 1 : 0), targetCol = c + (k === 37 ? -1 : k === 39 ? 1 : 0); var candidates = all.filter(function (b) { return +b.getAttribute('data-row') === targetRow }); if (k === 37 || k === 39) { focusButton(candidates.filter(function (b) { return +b.getAttribute('data-col') === targetCol })[0]) } else { candidates.sort(function (x, y) { return Math.abs(+x.getAttribute('data-col') - c) - Math.abs(+y.getAttribute('data-col') - c) }); focusButton(candidates[0]) } }); focusButton(buttons()[0]);
         function access(action,password) {
             var x=new XMLHttpRequest(), status=document.getElementById('loginStatus'), field=document.getElementById('accessPassword');
             x.open('POST','/api/playback',true); x.setRequestHeader('Content-Type','application/json'); x.timeout=20000;
