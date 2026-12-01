@@ -227,14 +227,40 @@
 .detail { padding:24px 5%; }
 .info { padding:24px 5%; max-width:900px; }
 @media(max-width:600px){ .hero {flex-direction:column-reverse; align-items:stretch;} .hero-art{width:100%;} .tiles{gap:6px;} .hero button{padding:8px;} }
+
+#premiere { position:fixed; top:0; left:0; width:100%; height:100%; z-index:100; background:radial-gradient(ellipse at center,#1b1013 0%,#080808 65%); text-align:center; overflow:auto; }
+#premiere.active { display:flex; align-items:center; justify-content:center; }
+#premiere .premiere-logo { position:absolute; top:4%; left:5%; }
+.premiere-content { width:90%; max-width:1200px; padding:25px 0; }
+.premiere-gift { width:100px; height:100px; margin:0 auto 24px; color:#e50914; animation:giftLoop 3s ease-in-out infinite; }
+.premiere-date { color:#bcbcbc; font-size:20px; letter-spacing:3px; animation:textLoop 5s ease-in-out infinite; }
+#premiere h1 { font-size:48px; font-size:4.1vw; font-weight:700; line-height:1.2; margin:25px auto; animation:textLoop 6s ease-in-out infinite; }
+.premiere-sub { font-size:26px; color:#ccc; margin:0 0 35px; animation:textLoop 5s ease-in-out infinite; animation-delay:-2s; }
+#discover { background:#fff; color:#111; font-weight:bold; font-size:24px; padding:14px 36px; animation:buttonLoop 3s ease-in-out infinite; }
+#discover:focus { border-color:#fff; outline:2px solid #e50914; outline-offset:5px; }
+@keyframes giftLoop { 0%,100% {transform:scale(1) rotate(-4deg)} 50% {transform:scale(1.10) rotate(4deg)} }
+@keyframes textLoop { 0%,100% {transform:scale(1);opacity:.88} 50% {transform:scale(1.03);opacity:1} }
+@keyframes buttonLoop { 0%,100% {box-shadow:0 0 8px #ffffff33} 50% {box-shadow:0 0 22px #ffffff66} }
+@media(max-width:600px) { #premiere h1 {font-size:30px} .premiere-sub {font-size:20px} .premiere-date {font-size:14px} .premiere-gift {width:75px;height:75px} }
+@media(prefers-reduced-motion:reduce) { #premiere * {animation:none!important} }
+
 </style>
 </head>
 
 <body>
-    <header><span class="logo">NETFLIX</span><span id="status"> 0.3.3 Alpha</span></header>
+    <header><span class="logo">NETFLIX</span><span id="status"> 0.3.4 Alpha</span></header>
     <section id="login" class="screen active" style="text-align:center;padding:9vh 5%">
 <h1>Bienvenido</h1><p>Introduce tu contraseña de acceso.</p>
 <form id="loginForm"><input id="accessPassword" type="password" aria-label="Contraseña" required maxlength="512" style="font:inherit;padding:14px;background:#292929;color:white;border:1px solid #777;border-radius:5px;max-width:90%" autocomplete="current-password"><p><button type="submit" data-row="0" data-col="0" style="background:#e50914">Ingresar</button></p></form><p id="loginStatus" aria-live="polite">Verificando acceso…</p></section>
+<section id="premiere" class="screen" aria-label="Estreno exclusivo">
+<span class="logo premiere-logo">NETFLIX</span>
+<div class="premiere-content">
+<div class="premiere-gift" aria-hidden="true"><svg viewBox="0 0 100 100" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><rect x="12" y="40" width="76" height="15" rx="3"/><path d="M18 55V90H82V55M50 40V90M50 40C18 40 18 10 34 14C44 16 50 40 50 40ZM50 40C82 40 82 10 66 14C56 16 50 40 50 40Z"/></svg></div>
+<div class="premiere-date">8 DE DICIEMBRE DE 2026</div>
+<h1>Maruquel, tu estreno exclusivo ya está disponible.</h1>
+<p class="premiere-sub">Esta historia es para ti.</p>
+<button id="discover" data-row="0" data-col="0" onclick="go('profiles')">&#9654; &nbsp;Descubrir</button>
+</div></section>
 <section id="profiles" class="screen">
         <h1>¿Quién está viendo?</h1>
         <div class="profiles"><button class="profile" data-row="0" data-col="0" onclick="enter('Maruquel')"><span
@@ -271,7 +297,7 @@
                 onclick="back()">Volver</button></div>
         <p id="videoStatus" class="hint" aria-live="polite">Selecciona una producción.</p>
     </section>
-    <footer>0.3.3 Alpha · Proyecto familiar no oficial</footer>
+    <footer>0.3.4 Alpha · Proyecto familiar no oficial</footer>
     <script>
         // CONFIGURACIÓN DEL CATÁLOGO: editar sinopsis, video, duración y género aquí.
         var peliculas = [
@@ -348,7 +374,7 @@
         function information(){document.getElementById('infoTitle').textContent=selectedMovie.titulo;document.getElementById('infoMeta').textContent=meta(selectedMovie);document.getElementById('infoSynopsis').textContent=selectedMovie.sinopsis || 'Sinopsis pendiente.';go('info');}
         function buttons() { return Array.prototype.slice.call(document.querySelectorAll('#' + current + ' button[data-row]')) } function focusButton(b) { if (!b) return; b.focus(); try { b.scrollIntoView({ block: 'nearest', inline: 'nearest' }) } catch (e) { b.scrollIntoView(false) } } function show(id, restore) { document.getElementById(current).classList.remove('active'); current = id; document.getElementById(id).classList.add('active'); window.scrollTo(0, 0); focusButton(restore && lastFocus[id] || buttons()[0]) } function go(id) { lastFocus[current] = document.activeElement; historyStack.push(current); show(id, false) } var intro = document.getElementById('introVideo'), introTimer = null, introWatch = null;
         function finishIntro() { if (current !== 'intro') return; clearTimeout(introTimer); clearTimeout(introWatch); intro.pause(); document.body.classList.remove('intro-running'); show('home', false) }
-        function enter(name) { if (current !== 'profiles') return; document.getElementById('status').textContent = name + ' · 0.3.3 Alpha'; lastFocus.profiles = document.activeElement; historyStack.push('profiles'); show('intro', false); document.body.classList.add('intro-running'); intro.controls = false; intro.muted = false; try { intro.currentTime = 0 } catch (e) { } introTimer = setTimeout(finishIntro, 8000); try { var p = intro.play(); if (p && p.catch) p.catch(finishIntro) } catch (e) { finishIntro() } }
+        function enter(name) { if (current !== 'profiles') return; document.getElementById('status').textContent = name + ' · 0.3.4 Alpha'; lastFocus.profiles = document.activeElement; historyStack.push('profiles'); show('intro', false); document.body.classList.add('intro-running'); intro.controls = false; intro.muted = false; try { intro.currentTime = 0 } catch (e) { } introTimer = setTimeout(finishIntro, 8000); try { var p = intro.play(); if (p && p.catch) p.catch(finishIntro) } catch (e) { finishIntro() } }
         intro.addEventListener('playing', function () { clearTimeout(introTimer); clearTimeout(introWatch); introWatch = setTimeout(finishIntro, Math.max(10000, (isFinite(intro.duration) ? intro.duration - intro.currentTime : 30) * 1000 + 5000)) }); intro.addEventListener('ended', finishIntro); intro.addEventListener('error', finishIntro);
         function details(i) { selectMovie(i); document.getElementById('movieTitle').textContent=selectedMovie.titulo; document.getElementById('movieMeta').textContent=meta(selectedMovie); document.getElementById('detailArt').src=selectedMovie.portada; document.getElementById('detailArt').alt=selectedMovie.titulo; document.getElementById('detailNotice').textContent=''; go('detail'); } function back() { if (current === 'intro') { finishIntro(); return } if (current === 'player') video.pause(); if (historyStack.length) show(historyStack.pop(), true) } var pendingPlayback = false;
         function playVideo() {
@@ -378,7 +404,7 @@
         function access(action,password) {
             var x=new XMLHttpRequest(), status=document.getElementById('loginStatus'), field=document.getElementById('accessPassword');
             x.open('POST','/api/playback',true); x.setRequestHeader('Content-Type','application/json'); x.timeout=20000;
-            x.onload=function(){if(x.status===200){field.value='';status.textContent='';historyStack=[];show('profiles',false);}else{status.textContent=x.status===401?(action==='login'?'Contraseña incorrecta.':'Introduce tu contraseña.'):'No se pudo verificar el acceso ('+x.status+').';field.focus();}};
+            x.onload=function(){if(x.status===200){field.value='';status.textContent='';historyStack=[];show('premiere',false);}else{status.textContent=x.status===401?(action==='login'?'Contraseña incorrecta.':'Introduce tu contraseña.'):'No se pudo verificar el acceso ('+x.status+').';field.focus();}};
             x.onerror=x.ontimeout=function(){status.textContent='Error de conexión. Intenta nuevamente.';};
             x.send(JSON.stringify({action:action,password:password}));
         }
