@@ -9,7 +9,9 @@ const keys = [
  '4- MIS PRIMEROS DÍAS JUNTO A TI.mp4',
  '5- SIGO AQUI.mp4',
  '6- MOMENTOS.mp4',
- 'TE VUELVO A ELEGIR.mp4'
+ 'TE VUELVO A ELEGIR.mp4',
+ 'CORRE CORRE MANUELITO.mp4',
+ 'CELEBRAMOS SU DIA Y SU VIDA.mp4'
 ];
 const digest = s => createHash('sha256').update(s).digest();
 const equal = (a,b) => timingSafeEqual(digest(a),digest(b));
@@ -33,7 +35,7 @@ module.exports = async (req,res) => {
  }
  if(!authorized(req,secret)) return res.status(401).json({error:'Unauthorized'});
  if(action === 'session') return res.status(200).json({ok:true});
- if(typeof id !== 'string' || !/^[0-7]$/.test(id)) return res.status(400).json({error:'Invalid video'});
+ if(typeof id !== 'string' || !/^[0-9]$/.test(id)) return res.status(400).json({error:'Invalid video'});
  try {
  const client = new S3Client({region:'auto',endpoint:`https://${e.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,credentials:{accessKeyId:e.R2_ACCESS_KEY_ID,secretAccessKey:e.R2_SECRET_ACCESS_KEY},forcePathStyle:true,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED'});
  const url = await getSignedUrl(client,new GetObjectCommand({Bucket:e.R2_BUCKET_NAME,Key:keys[Number(id)]}),{expiresIn:3600});
